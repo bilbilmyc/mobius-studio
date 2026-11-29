@@ -21,7 +21,7 @@ async function captureCurrent(video: HTMLVideoElement | null, id: string, second
     return invoke<Picked>('extract_frame', { id, seconds })
   }
 }
-export type NextFrame = (job: JobView, motion: string, pick?: Picked, target?: ShotLink) => Promise<void>
+export type NextFrame = (job: JobView, motion: string, pick?: Picked, target?: ShotLink, plannedSeconds?: number) => Promise<void>
 export function FilmPreview({
   script,
   jobs,
@@ -182,7 +182,7 @@ export function FilmPreview({
                     scriptId: script.id,
                     sceneId: next.id,
                     label: script.title + ' · 第 ' + (index + 2) + ' 镜',
-                  })
+                  }, next.seconds)
                   close()
                 })
               }

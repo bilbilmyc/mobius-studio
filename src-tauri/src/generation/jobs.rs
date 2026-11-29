@@ -29,6 +29,7 @@ pub struct Studio {
     pub(crate) script_runs: crate::writer::script_runs::ScriptRuns,
     pub http: reqwest::Client,
     pub(crate) voice_runs: Mutex<HashSet<String>>,
+    pub(crate) episode_work: Mutex<HashSet<String>>,
     pub(crate) cloud_transfer: tokio::sync::Mutex<()>,
     active: Mutex<HashSet<String>>,
     pub(crate) batch_gate: Mutex<()>,
@@ -40,6 +41,7 @@ impl Studio {
     pub(crate) fn generating(&self) -> bool {
         !self.active.lock().unwrap().is_empty()
             || !self.voice_runs.lock().unwrap().is_empty()
+            || !self.episode_work.lock().unwrap().is_empty()
             || self
                 .script_runs
                 .list()
@@ -58,6 +60,7 @@ impl Studio {
             store,
             http: providers::client()?,
             voice_runs: Default::default(),
+            episode_work: Default::default(),
             cloud_transfer: Default::default(),
             active: Default::default(),
             notify: Box::new(notify),

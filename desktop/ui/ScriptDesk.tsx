@@ -4,6 +4,9 @@ import { WriterSelector, type WriterSelection } from './WriterConnections'
 import { ExpandableText } from './Editor'
 import { FilmPreview, type NextFrame } from './FilmPreview'
 import { SceneDubbing } from './SceneDubbing'
+import { EpisodeComposer } from './EpisodeComposer'
+import { EpisodeDetails } from './EpisodeOutline'
+import { EpisodeRevision } from './EpisodeRevision'
 import { ProjectTransfer } from './ProjectTransfer'
 import { ShotBatch } from './ShotBatch'
 import { ScriptEditor } from './ScriptEditor'
@@ -17,7 +20,7 @@ interface Props extends WriterSelection {
   viewRun: (run: ScriptRun | null) => void
   integrations?: Integrations
   configure: () => void
-  usePrompt: (kind: MediaKind, prompt: string, shot: ShotLink) => void
+  usePrompt: (kind: MediaKind, prompt: string, shot: ShotLink, seconds?:number) => void
   jobs: JobView[]
   inspect: (job: JobView) => void
   useFrame: NextFrame
@@ -44,6 +47,7 @@ export function ScriptDesk({ active, runs, viewedRun, viewRun, integrations, sel
   const [editing, edit] = useState<Script | 'new' | null>(null)
   const [batch,setBatch] = useState(false), [film,setFilm]=useState(false)
   const [voiceScene,setVoiceScene]=useState('')
+  const [episodeDraft,setEpisodeDraft]=useState<string | null>(null),[revising,setRevising]=useState(false)
   const savedRunId = viewedRun?.status === 'done' ? viewedRun.id : undefined
   const displayedId = savedRunId ?? selected
   const script = (!viewedRun || savedRunId) ? scripts.find(s => s.id === displayedId) : undefined
@@ -132,6 +136,7 @@ export function ScriptDesk({ active, runs, viewedRun, viewRun, integrations, sel
     <aside id="writing-sidebar" className="writing-sidebar panel" aria-label="剧本工具" data-collapsed={canCollapse && !toolsOpen}>
       <form className="writing-form" onFocus={() => setToolsOpen(true)} onSubmit={e => { e.preventDefault(); void generate() }}>
         <h2>新建剧本</h2>
+        <button type="button" className="episode-entry" onClick={()=>setEpisodeDraft('')}>一句话写一集</button>
         <button type="button" onClick={() => edit('new')}>手写或粘贴分镜</button>
         <ExpandableText id="script-brief" label="故事构想" rows={5} maxLength={12000} required={!!writer?.hasKey}
           value={brief} change={setBrief} placeholder="主角是谁？故事在哪里发生？你想让观众记住什么？" />
@@ -165,7 +170,7 @@ export function ScriptDesk({ active, runs, viewedRun, viewRun, integrations, sel
     <div key={viewedRun?.id ?? selected} className="manuscript">
       {error && <p className="form-error" role="alert">{error}</p>}
       {viewedRun && !savedRunId && <ScriptRunView run={viewedRun} active={active}
-        background={() => composeNext(false)} edit={() => composeNext(true)} configure={configure}
+        background={() => composeNext(false)} edit={() => viewedRun.phase ? setEpisodeDraft(viewedRun.id) : composeNext(true)} configure={configure}
         hasDraft={!!brief.trim() && brief.trim() !== viewedRun.brief} />}
       {!viewedRun && writingRuns.length > 0 && <div className="script-background-note">
         <span role="status">{writingRuns.length} 份剧本正在后台生成</span>
@@ -177,6 +182,7 @@ export function ScriptDesk({ active, runs, viewedRun, viewRun, integrations, sel
             <h2>{script.title}</h2></div>
           <div className="project-actions" role="group" aria-label="剧本操作">
             <button onClick={() => edit(script)}>编辑剧本</button>
+            <button onClick={()=>setRevising(true)}>局部改稿</button>
             <button onClick={() => setBatch(true)}>镜头队列</button>
             <button onClick={() => setFilm(true)}>整片预览与交付</button>
           </div>
@@ -185,7 +191,7 @@ export function ScriptDesk({ active, runs, viewedRun, viewRun, integrations, sel
           saved={applyScript} openVoice={setVoiceScene}
           locate={id=>{setFilm(false);requestAnimationFrame(()=>document.getElementById('scene-'+id)?.focus())}}/>}
         {batch && <ShotBatch key={script.id} script={script} close={()=>setBatch(false)} flush={beforeEdit}/>}
-        {script.brief && <p className="story-brief">{script.brief}</p>}
+        {script.episode ? <EpisodeDetails script={script}/> : script.brief && <p className="story-brief">{script.brief}</p>}
         <ol className="shot-list">
           {script.scenes.map((scene, index) => {
             const link = {scriptId: script.id, sceneId: scene.id, label: `${script.title} · 第 ${index + 1} 镜`}
@@ -196,7 +202,7 @@ export function ScriptDesk({ active, runs, viewedRun, viewRun, integrations, sel
               <span className="shot-number" aria-label={`分镜 ${index + 1}`}>{String(index + 1).padStart(2, '0')}</span>
               <article>
                 <div className="shot-copy">
-                  <h3>{scene.heading}</h3><p>{scene.action}</p>
+                  <h3>{scene.heading}</h3>{scene.seconds && <small>计划 {scene.seconds} 秒</small>}<p>{scene.action}</p>
                   {scene.dialogue && <blockquote>{scene.dialogue}</blockquote>}
                 </div>
                 <div className="shot-tools">
@@ -204,10 +210,10 @@ export function ScriptDesk({ active, runs, viewedRun, viewRun, integrations, sel
                   <div className="shot-actions">
                     <button onClick={()=>setVoiceScene(scene.id)}>生成配音</button>
                     <button onClick={() => usePrompt('image', scene.imagePrompt, link)}>用于生图</button>
-                    <button onClick={() => usePrompt('video', scene.videoPrompt, link)}>用于视频</button>
+                    <button onClick={() => usePrompt('video', scene.videoPrompt, link,scene.seconds)}>用于视频</button>
                     {takes.flatMap(j => groupsByFirstJob.get(j.id) ?? []).map((g, i) =>
                       <button key={g.id} onClick={() => compare(g)}>双模型对比 {i + 1}</button>)}
-                    {first && <button onClick={() => void useFrame(first, scene.videoPrompt).catch(e => setError(String(e)))}>用定稿图生视频</button>}
+                    {first && <button onClick={() => void useFrame(first, scene.videoPrompt, undefined, link, scene.seconds).catch(e => setError(String(e)))}>用定稿图生视频</button>}
                   </div>
                   {!!takes.length && <details className="shot-takes"><summary>关联作品 · {takes.length} 个版本</summary>
                     <ul>{takes.map((j, n) => <li key={j.id}>
@@ -225,6 +231,11 @@ export function ScriptDesk({ active, runs, viewedRun, viewRun, integrations, sel
       {savedRunId && !script && !error && <p role="status">正在打开已保存的剧本…</p>}
     </div>
     {script && voiced && <SceneDubbing key={script.id+voiced.id} script={script} scene={voiced} saved={applyScript} close={()=>setVoiceScene('')}/>}
+    {episodeDraft!==null && <EpisodeComposer initialBrief={brief} rememberBrief={setBrief} initialId={episodeDraft} writer={writer}
+      close={()=>setEpisodeDraft(null)} configure={()=>{setEpisodeDraft(null);configure()}}
+      started={run=>{setEpisodeDraft(null);viewRun(run);setToolsOpen(false)}}/>}
+    {script && revising && <EpisodeRevision key={script.id} script={script} writer={writer} beforeSave={beforeEdit}
+      configure={()=>{setRevising(false);configure()}} close={()=>setRevising(false)} saved={s=>{applyScript(s);edited(s)}}/>}
     {editing && <ScriptEditor initial={editing === 'new' ? undefined : editing} beforeSave={beforeEdit}
       close={() => edit(null)} saved={s => { remember(s); edited(s); edit(null) }} />}
   </section>

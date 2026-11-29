@@ -9,6 +9,8 @@ import './workspace.css'
 import orbit from '../../src/orbit.png'
 import {
   defaultConfig,
+  plannedDuration,
+  profileDurations,
   gifParameters,
   modeLabels,
   officialModes,
@@ -186,9 +188,9 @@ function App() {
     setSection(next)
     pageTo('settings')
   }
-  function shotPrompt(destination: MediaKind, value: string, shot: ShotLink) {
+  function shotPrompt(destination: MediaKind, value: string, shot: ShotLink, seconds?:number) {
     if (!workspace.ready) { say('正在读取分镜草稿，请稍后再打开。'); return }
-    workspace.open(destination, shot, value)
+    workspace.open(destination, shot, value, seconds)
     setKind(destination)
     show('', destination)
     pageTo('create')
@@ -222,9 +224,7 @@ function App() {
     preset = presets[proto],
     controls = profile?.Controls,
     sizes = profile ? profileSizes(profile, selectedModel!, features?.sizes) : preset.sizes,
-    seconds =
-      profile?.Relay?.seconds ??
-      (controls?.seconds?.length ? controls.seconds : preset.seconds),
+    seconds = profileDurations(profile, proto),
     resolutions = controls?.resolutions?.length
       ? controls.resolutions
       : (preset.resolutions ?? []),
@@ -248,7 +248,7 @@ function App() {
   ])
   const draft: ModelDraft = composer.variants[dk] ?? {
     config: native
-      ? defaultConfig(currentTemplate)
+      ? defaultConfig(currentTemplate, composer.scriptSeconds)
       : {
           mode: modes[0],
           resolution: resolutions[0] ?? '',
@@ -256,7 +256,7 @@ function App() {
         },
     priority: 0,
     size: sizes[0],
-    seconds: seconds[0] ?? 0,
+    seconds: plannedDuration(seconds, composer.scriptSeconds),
     byMode: {},
   }
   const update = (patch: Partial<ModelDraft>) =>
@@ -341,10 +341,10 @@ function App() {
         )!
     const key = JSON.stringify([id, kind, profile?.BaseUrl, t.Key])
     const previous = composer.variants[key] ?? {
-      config: defaultConfig(t),
+      config: defaultConfig(t, composer.scriptSeconds),
       priority: 0,
       size: sizes[0],
-      seconds: seconds[0] ?? 0,
+      seconds: plannedDuration(seconds, composer.scriptSeconds),
       byMode: {},
     }
     const cfg = { ...previous.config }
@@ -655,11 +655,12 @@ function App() {
     pageTo('create')
     say('已恢复提示词、所选参数和素材顺序。')
   }
-  async function continueWithImage(j: JobView, destination: MediaKind, motion?: string, picked?: Picked, targetShot?: ShotLink) {
+  async function continueWithImage(j: JobView, destination: MediaKind, motion?: string, picked?: Picked, targetShot?: ShotLink, plannedSeconds?: number) {
     const wanted = destination === 'image' ? 'i2i' : 'first_frame'
     const candidates = externals.filter(p => mediaKind(p.ProtocolId) === destination)
     const sourceShot = targetShot ?? j.shot ?? undefined
     const target = workspace.get(destination, sourceShot)
+    const shotSeconds = destination === 'video' ? plannedSeconds ?? target.scriptSeconds : undefined
     let p = candidates.find(p => p.Id === target.service)
     function imageMode(connection?: ProfileView) {
       if (!connection || isSite(connection.ProtocolId)) return wanted
@@ -694,7 +695,7 @@ function App() {
     ])
     const old = target.variants[key],
       cfg = t
-        ? { ...defaultConfig(t), ...old?.config }
+        ? { ...defaultConfig(t, shotSeconds), ...old?.config }
         : { resolution: p?.Controls?.resolutions?.[0] ?? (p && presets[p.ProtocolId].resolutions?.[0]) ?? '',
             ratio: p?.Controls?.ratios?.[0] ?? '', ...old?.config, mode: actual }
     if ('mode' in cfg) cfg.mode = actual
@@ -710,6 +711,7 @@ function App() {
     workspace.select(destination, sourceShot)
     workspace.change(destination, sourceShot, current => ({
       ...current, service: next, prompt: motion ?? current.prompt, compare: '',
+      ...(sourceShot && motion ? { scriptPrompt: motion, scriptSeconds: shotSeconds } : {}),
       templates: t ? { ...current.templates, [next]: t.Key } : current.templates,
       variants: { ...current.variants, [key]: {
         ...old, sourceJob:j.id, mask:undefined,
@@ -717,11 +719,10 @@ function App() {
         priority: old?.priority ?? 0,
         intent: actual,
         size: old?.size ?? size,
-        seconds:
-          old?.seconds ??
-          p?.Relay?.seconds[0] ??
-          (p ? presets[p.ProtocolId].seconds[0] : 0) ??
-          0,
+        seconds: old?.seconds ?? plannedDuration(
+          profileDurations(p, p?.ProtocolId ?? (destination === 'image' ? 'rh-image' : 'rh-video')),
+          shotSeconds,
+        ),
         byMode: { ...old?.byMode, [label]: actual === 'first_last'
           ? [{ ...a, role: 'first_frame' }, ...frameOrder(old?.byMode[label] ?? []).filter(v => v.role === 'last_frame')] : [a] },
       } },
@@ -808,7 +809,7 @@ function App() {
         {openedScripts && <ScriptDesk active={page === 'script'} integrations={integrations} selectWriter={selectWriter} switchingWriter={switchingWriter}
           runs={scriptRuns} viewedRun={currentScriptRun} viewRun={viewScriptRun}
           configure={() => settingsPage('writer')} usePrompt={shotPrompt} jobs={data?.jobs ?? []} inspect={inspect}
-          useFrame={(image, motion, picked, target) => continueWithImage(image, 'video', motion, picked, target)}
+          useFrame={(image, motion, picked, target, seconds) => continueWithImage(image, 'video', motion, picked, target, seconds)}
           imported={async()=>{await workspace.reload();await refresh()}}
           revision={scriptRevision} comparisons={comparisons} compare={compare}
           beforeEdit={workspace.flush} edited={workspace.syncScript} />}
@@ -1083,6 +1084,7 @@ function App() {
                 {profile&&!native&&selectedModel&&<ModelFeatures key={dk} profileId={id} model={selectedModel} record={featureRecord} saved={refresh}/>}
                 {mismatches.map(m=><p role="alert" key={m}>{m}</p>)}
                 {shot ? <div className="bound-shot"><span>{shot.label}</span>
+                  {kind==='video' && composer.scriptSeconds && <small>分镜计划 {composer.scriptSeconds} 秒 · 当前时长按所选模型设置</small>}
                   <small role="status">{workspace.status}</small>
                   {composer.scriptPrompt && composer.scriptPrompt !== prompt &&
                     <button className="link" onClick={() => text(composer.scriptPrompt!)}>使用剧本提示词</button>}

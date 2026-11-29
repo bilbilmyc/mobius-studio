@@ -35,6 +35,10 @@ pub(super) struct WriterRequest {
 }
 
 impl WriterRequest {
+    pub fn with_timeout(mut self, limit: std::time::Duration) -> Self {
+        self.request = self.request.timeout(limit);
+        self
+    }
     pub async fn send(self) -> Result<(String, Value)> {
         let reply = json_response(self.request, &self.key)
             .await
@@ -85,9 +89,12 @@ impl Studio {
         body: Value,
         target: Option<&WriterTarget>,
     ) -> Result<(String, Value)> {
-        let mut prepared = self.prepare_writer_request(body, target)?;
+        let prepared = self.prepare_writer_request(body, target)?;
         if target.is_some() {
-            prepared.request = prepared.request.timeout(std::time::Duration::from_secs(90));
+            return prepared
+                .with_timeout(std::time::Duration::from_secs(90))
+                .send()
+                .await;
         }
         prepared.send().await
     }

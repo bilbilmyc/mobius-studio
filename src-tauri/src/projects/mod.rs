@@ -1,4 +1,5 @@
 pub(crate) mod dubbing;
+pub(crate) mod episode;
 pub(crate) mod film_settings;
 pub(crate) mod portable_profiles;
 pub(crate) mod project_archive;

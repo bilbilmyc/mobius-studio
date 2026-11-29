@@ -124,6 +124,24 @@ main:has(> .preferences) > :is(.top, .preferences, .status) { width: 100%; max-w
 .writing-form, .saved-scripts { padding: 16px; }
 .writing-form { grid-template-columns: minmax(0, 1fr); }
 .writing-form small { overflow-wrap: anywhere; }
+.writing-form .episode-entry { border-color: var(--aqua); justify-self: stretch; }
+.episode-composer fieldset, .episode-revision fieldset { display:grid; gap:.85rem; min-width:0; padding:0; margin:0; border:0; }
+.episode-composer fieldset > button, .episode-revision fieldset > button { justify-self:start; }
+.episode-composer :is(textarea,select), .episode-revision textarea { width:100%; min-width:0; }
+.episode-composer details, .episode-published details, .episode-revision details { padding:.5rem 0; }
+.episode-heading, .episode-published header { display:flex; align-items:baseline; gap:.65rem; flex-wrap:wrap; }
+.episode-heading h3, .episode-published h3 { margin:0; }
+.episode-synopsis, .episode-change dd { white-space:pre-line; overflow-wrap:anywhere; }
+.episode-outline ol, .episode-outline ul, .episode-saved { padding-inline-start:1.5rem; }
+.episode-outline dt, .episode-change dt { font-weight:650; }
+.episode-outline dd, .episode-change dd { margin:0 0 .5rem; }
+.episode-published, .episode-change { padding:.85rem 0; border-block-start:1px solid var(--line); }
+@media (min-width:720px) {
+  .episode-change dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto 1fr; grid-auto-flow:column; column-gap:1.2rem; }
+}
+.episode-published { margin-bottom:.8rem; }
+.episode-revision h4 { margin:.7rem 0 .3rem; }
+.episode-published a { color:var(--aqua); }
 .saved-scripts { border-block-start: 1px solid var(--line); }
 .saved-scripts > header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 10px; }
 .saved-scripts > header > h2 { font-size: 16px; }

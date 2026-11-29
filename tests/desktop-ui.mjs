@@ -19,6 +19,8 @@ import { creationMock, exerciseCreation, exerciseGifOutput } from './creation-ma
 import { exerciseGifWorkspace } from './gif-workspace.mjs'
 import { exerciseFilmDelivery } from './film-delivery-comparison.mjs'
 import { exerciseDubbing } from './scene-dubbing.mjs'
+import { episodeFixture, exerciseEpisode } from './episode-writing.mjs'
+import { blindEpisodes } from './episode-blind.mjs'
 import { workspaceMock, exerciseWorkspace } from './workspace-flows.mjs'
 import { comfyFixture, exerciseComfy, seedGallery, exerciseGallery } from './studio-24.mjs'
 import { exerciseLibraryLayout } from './library-layout.mjs'
@@ -221,6 +223,25 @@ async function checkBackdrop(moving) {
 async function run() {
   for (const dir of ['tasks', '作品'])
     await mkdir(path.join(data, dir), { recursive: true })
+  async function testEpisode(open) {
+    const fixture=episodeFixture(), service=await listen(fixture.handle)
+    try {await open();await exerciseEpisode({page,base:origin(service)+'/v1',fixture,restart:restartNormally,data,shot})}
+    finally {await closeServer(service)}
+  }
+  if(process.argv.includes('--episode-only')) {
+    await testEpisode(start)
+    assert.deepEqual(errors,[])
+    return
+  }
+  if (process.argv.includes('--episode-blind')) {
+    keepPaidTestHome = true
+    await prepareLiveWriter(data, process.env.MOBIUS_LIVE_WRITER_SETTINGS)
+    await start()
+    await blindEpisodes(page, process.env.MOBIUS_EPISODE_EVAL_OUTPUT)
+    keepPaidTestHome = false
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.argv.includes('--dubbing-only')) {
     await exerciseDubbing({data, temp, open:async()=>{ await start(); return page }, restart:restartNormally, done})
     assert.deepEqual(errors, [])
@@ -1077,6 +1098,7 @@ async function run() {
   await checkTemplates()
   await exerciseFilmDelivery({data, open:restartNormally, restart:restartNormally})
   await exerciseDubbing({data, temp, open:restartNormally, restart:restartNormally, done})
+  await testEpisode(restartNormally)
   assert.deepEqual(errors, [])
 }
 try {

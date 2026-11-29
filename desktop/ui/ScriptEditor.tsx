@@ -111,6 +111,8 @@ export function ScriptEditor({ initial, close, saved, beforeSave }: {
           </div>
           <label>场景<textarea rows={1} maxLength={12000} value={scene.heading}
             onChange={e => changeField(scene.id, 'heading', e.target.value)} /></label>
+          {(initial?.episode || scene.seconds) && <label>计划时长（秒）<input type="number" min="1" max="600" step="1"
+            value={scene.seconds??''} onChange={e=>setScenes(all=>all.map(s=>s.id===scene.id?{...s,seconds:e.target.value?Number(e.target.value):undefined}:s))}/></label>}
           {(Object.keys(longFields) as LongField[]).map(field => <ExpandableText key={field} label={longFields[field]}
             rows={2} required={field === 'action'} maxLength={12000} value={scene[field]}
             placeholder={field === 'imagePrompt' || field === 'videoPrompt' ? '默认使用画面与动作' : undefined}

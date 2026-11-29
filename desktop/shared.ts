@@ -486,6 +486,7 @@ export interface Integrations {
   hasStorageKey: boolean
 }
 export interface Scene {
+  seconds?: number
   id: string
   heading: string
   action: string
@@ -498,6 +499,7 @@ export interface Screenplay {
   scenes: Scene[]
 }
 export interface ScriptRun {
+  phase?: 'board' | 'review'
   id: string
   created: number
   brief: string
@@ -509,6 +511,7 @@ export interface ScriptRun {
   error: string
 }
 export interface Script extends Screenplay {
+  episode?: {seconds:number; outline: EpisodeOutline; reviewed:boolean; notes:EpisodeNote[]}
   dubbing: { voices: Record<string,string>; shots: Record<string,ShotDubbing> }
   film: FilmSettings
   finals: Record<string, Partial<Record<MediaKind, string>>>
@@ -518,6 +521,21 @@ export interface Script extends Screenplay {
   model: string
 }
 export type VoiceSource = 'original' | 'imported' | 'lines'
+export interface EpisodeOutline {
+  title: string
+  synopsis: string
+  cast: { name: string; detail: string }[]
+  beats: { turn: string; seconds: number }[]
+  continuity: string[]
+}
+export interface EpisodeDraft {
+  id: string; created: number; revision: number; brief: string; seconds: number; outline: EpisodeOutline; hasBoard: boolean
+}
+export interface EpisodeNote { sceneId: string; message: string }
+export interface EpisodeProposal {
+  scriptId: string; revision: string; summary: string; notes: EpisodeNote[]
+  changes: { before: Scene; after: Scene; reason: string }[]
+}
 export interface VoiceFile { file: string; name: string; frames: number }
 export interface VoiceTake { audio: VoiceFile; role: string; voice: string; model: string }
 export interface ShotDubbing {
@@ -550,6 +568,7 @@ export interface Composer {
   suggestion?: PromptSuggestion
   promptBeforeOptimization?: string
   scriptPrompt?: string
+  scriptSeconds?: number
   service: string
   models: Record<string, string>
   templates: Record<string, string>
@@ -569,8 +588,33 @@ export interface Comparison { id: string; jobIds: [string, string]; selected: st
 export type PerformanceMode = 'auto' | 'eco' | 'performance'
 export interface GifInfo { width: number; height: number; frames: number; durationMs: number; frameMs: number | null; repeats: number | null }
 export interface ExportSize { width: number; height: number; fit: 'crop' | 'contain'; format?: 'gif' | 'png' }
-export const defaultConfig = (t: Template): Record<string, Value> =>
-  Object.fromEntries(t.Fields.map((f) => [f.Key, f.Default]))
+export function plannedDuration(options: number[], seconds?: number) {
+  if (!seconds || !options.length) return options[0] ?? 0
+  return options.reduce((best, value) => {
+    const distance = Math.abs(value - seconds)
+    const prior = Math.abs(best - seconds)
+    return distance < prior || (distance === prior && value > best) ? value : best
+  })
+}
+export function profileDurations(profile: ProfileView | undefined, protocol: Protocol): number[] {
+  return profile?.Relay?.seconds ?? (profile?.Controls?.seconds?.length ? profile.Controls.seconds : presets[protocol].seconds)
+}
+export function defaultConfig(t: Template, seconds?: number): Record<string, Value> {
+  const values: Record<string, Value> = Object.fromEntries(t.Fields.map((f) => [f.Key, f.Default]))
+  const duration = t.Fields.find((f) => f.Key === 'duration')
+  if (!seconds || !duration) return values
+  if (duration.Type === 'number' && duration.Min != null && duration.Max != null) {
+    const step = duration.Step || 1
+    const rounded = duration.Min + Math.round((seconds - duration.Min) / step) * step
+    values.duration = Math.max(duration.Min, Math.min(duration.Max, rounded))
+  } else if (duration.Options?.length) {
+    const choices = duration.Options.map((o) => Number(o.Value)).filter((n) => Number.isFinite(n) && n > 0)
+    const preferred = plannedDuration(choices, seconds)
+    const option = duration.Options.find((o) => Number(o.Value) === preferred)
+    if (choices.length && option) values.duration = option.Value
+  }
+  return values
+}
 export function slots(t: Template, config: Record<string, Value>): Slot[] {
   if (config.mode === 't2v') return []
   if (config.mode === 'first_frame' || config.mode === 'first_last') {

@@ -97,7 +97,7 @@ export function useShotDrafts(report: (s: string) => void) {
   function select(kind: MediaKind, shot?: ShotLink) {
     bind(old => ({ ...old, [kind]: shot }))
   }
-  function open(kind: MediaKind, shot: ShotLink, prompt: string) {
+  function open(kind: MediaKind, shot: ShotLink, prompt: string, seconds?: number) {
     if (!ready) return
     const seed = get(kind, bindings[kind])
     const saved = book.current.get(keyOf(kind, shot))
@@ -108,7 +108,7 @@ export function useShotDrafts(report: (s: string) => void) {
         ? { ...seed.templates, [seed.service]: defaultTemplate(kind).Key } : seed.templates
       editor = { ...empty(), service: seed.service, models: seed.models, templates, prompt }
     } else if (editor.prompt === editor.scriptPrompt) editor = { ...editor, prompt }
-    change(kind, shot, () => ({ ...editor!, scriptPrompt: prompt }))
+    change(kind, shot, () => ({ ...editor!, scriptPrompt: prompt, scriptSeconds: kind === 'video' ? seconds : undefined }))
     select(kind, shot)
   }
   function syncScript(script: Script) {

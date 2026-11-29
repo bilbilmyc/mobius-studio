@@ -9,17 +9,19 @@ use std::{
     fs,
 };
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Scene {
     #[serde(default)]
     pub(crate) id: String,
     pub(crate) heading: String,
-    action: String,
+    pub(crate) action: String,
     #[serde(default)]
     pub(crate) dialogue: String,
-    image_prompt: String,
-    video_prompt: String,
+    pub(crate) image_prompt: String,
+    pub(crate) video_prompt: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) seconds: Option<u16>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -31,6 +33,8 @@ pub struct Screenplay {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Script {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) episode: Option<super::episode::Episode>,
     #[serde(default)]
     pub(crate) dubbing: super::dubbing::Dubbing,
     #[serde(default)]
@@ -54,6 +58,9 @@ impl Screenplay {
             return Err("剧本需要标题和至少一个分镜。".into());
         }
         for scene in &self.scenes {
+            if scene.seconds.is_some_and(|n| n == 0 || n > 600) {
+                return Err("计划镜头时长须为 1 至 600 秒。".into());
+            }
             for text in [
                 &scene.heading,
                 &scene.action,
@@ -81,6 +88,7 @@ impl Store {
             scene.id = id();
         }
         let script = Script {
+            episode: None,
             id: id(),
             created: chrono::Utc::now().timestamp_millis(),
             model: "手工分镜".into(),
@@ -215,12 +223,20 @@ impl Store {
         save(&dir.join(format!("{}.json", script.id)), script)
     }
 
-    pub fn edit_script(&self, id: &str, mut story: Screenplay) -> Result<Script> {
+    pub fn edit_script(&self, id: &str, story: Screenplay) -> Result<Script> {
         if !valid_id(id) {
             return Err("剧本编号无效。".into());
         }
         let _lock = self.gate.lock().unwrap();
-        let mut script = self.script(id)?;
+        self.replace_story(self.script(id)?, story)
+    }
+
+    // The caller holds the store gate while comparing and writing the current revision.
+    pub(crate) fn replace_story(
+        &self,
+        mut script: Script,
+        mut story: Screenplay,
+    ) -> Result<Script> {
         let mut ids = HashSet::new();
         for (index, scene) in story.scenes.iter_mut().enumerate() {
             if scene.id.is_empty() {
@@ -237,6 +253,15 @@ impl Store {
         }
         script.finals.retain(|key, _| ids.contains(key));
         script.film.audio.retain(|key, _| ids.contains(key));
+        if let Some(ep) = &mut script.episode {
+            ep.notes.retain(|note| {
+                story
+                    .scenes
+                    .iter()
+                    .find(|s| s.id == note.scene_id)
+                    .is_some_and(|updated| script.story.scenes.iter().any(|s| s == updated))
+            });
+        }
         for scene in &story.scenes {
             if let Some(shot) = script.dubbing.shots.get_mut(&scene.id) {
                 if let Some(old) = script.story.scenes.iter().find(|s| s.id == scene.id) {

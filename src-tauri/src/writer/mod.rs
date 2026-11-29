@@ -1,4 +1,7 @@
 pub(crate) mod commands;
+pub(crate) mod episodes;
+pub(crate) mod episode_edits;
+mod episode_prompts;
 mod optimizer;
 mod provider;
 pub(crate) mod script_runs;

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { invoke } from './ipc'
 import {
   defaultConfig,
+  plannedDuration,
+  profileDurations,
   defaultTemplate,
   isSite,
   officialModes,
@@ -53,7 +55,7 @@ function shotPlan(script: Script, index: number, kind: MediaKind, drafts: ShotDr
     config =
       variant?.config ??
       (native
-        ? defaultConfig(t)
+        ? defaultConfig(t, kind === 'video' ? scene.seconds : undefined)
         : {
             mode: preset.modes?.[0] ?? 't2i',
             resolution: profile?.Controls?.resolutions?.[0] ?? preset.resolutions?.[0] ?? '',
@@ -80,7 +82,7 @@ function shotPlan(script: Script, index: number, kind: MediaKind, drafts: ShotDr
         : e.prompt,
     config,
     size: variant?.size ?? profile?.Relay?.sizes[0] ?? profile?.Controls?.sizes[0] ?? preset.sizes[0],
-    seconds: variant?.seconds ?? profile?.Controls?.seconds[0] ?? preset.seconds[0] ?? 0,
+    seconds: variant?.seconds ?? plannedDuration(profileDurations(profile, proto), kind === 'video' ? scene.seconds : undefined),
     priority: variant?.priority ?? 0,
     ...draftSubmission(
       variant,

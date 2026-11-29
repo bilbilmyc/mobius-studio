@@ -37,10 +37,12 @@ pub(crate) struct ScriptRun {
     pub status: RunStatus,
     pub title: String,
     pub error: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
 }
 
 impl ScriptRun {
-    fn save(&self, store: &Store) -> Result<()> {
+    pub(super) fn save(&self, store: &Store) -> Result<()> {
         let dir = store.home.join("剧本任务");
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         save(&dir.join(format!("{}.json", self.id)), self)
@@ -67,6 +69,7 @@ impl ScriptRun {
             scene.id = id();
         }
         let script = Script {
+            episode: None,
             id: self.id.clone(),
             created: self.created,
             model: self.model.clone(),
@@ -116,9 +119,11 @@ impl ScriptRuns {
                     run.title = script.story.title;
                 } else {
                     run.status = RunStatus::Interrupted;
-                    run.error =
-                        "应用退出时尚未保存这份剧本。可向服务商核对请求记录，或取回构想继续编辑。"
-                            .into();
+                    run.error = match run.phase.as_deref() {
+                        Some("review") => "分镜初稿已保存，打开故事即可继续审稿。",
+                        Some("board") => "故事方案已保存，打开故事即可继续生成分镜。",
+                        _ => "应用退出时尚未保存这份剧本。可向服务商核对请求记录，或取回构想继续编辑。",
+                    }.into();
                 }
                 if let Err(e) = run.save(store) {
                     diagnostics::failure("script-run-recover", &e);
@@ -129,7 +134,7 @@ impl ScriptRuns {
         Ok(runs)
     }
 
-    fn remember(&self, run: ScriptRun) {
+    pub(super) fn remember(&self, run: ScriptRun) {
         self.0.lock().unwrap().insert(run.id.clone(), run);
     }
 
@@ -137,6 +142,10 @@ impl ScriptRuns {
         let mut runs: Vec<_> = self.0.lock().unwrap().values().cloned().collect();
         runs.sort_by(|a, b| b.created.cmp(&a.created).then_with(|| a.id.cmp(&b.id)));
         runs
+    }
+
+    pub(super) fn get(&self, id: &str) -> Option<ScriptRun> {
+        self.0.lock().unwrap().get(id).cloned()
     }
 }
 
@@ -170,6 +179,7 @@ impl Studio {
             status: RunStatus::Writing,
             title: String::new(),
             error: String::new(),
+            phase: None,
         };
         run.save(&self.store)?;
         self.script_runs.remember(run.clone());
@@ -177,11 +187,19 @@ impl Studio {
         Ok((run, request))
     }
 
-    async fn write_script(&self, mut run: ScriptRun, request: WriterRequest) -> Result<Script> {
+    async fn write_script(&self, run: ScriptRun, request: WriterRequest) -> Result<Script> {
         let result = request
             .send()
             .await
             .and_then(|(_, reply)| run.save_reply(&self.store, reply));
+        self.finish_script(run, result)
+    }
+
+    pub(super) fn finish_script(
+        &self,
+        mut run: ScriptRun,
+        result: Result<Script>,
+    ) -> Result<Script> {
         match &result {
             Ok(script) => {
                 run.status = RunStatus::Done;
