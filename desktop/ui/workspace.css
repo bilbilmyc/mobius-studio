@@ -277,6 +277,21 @@ main:has(> .preferences) > :is(.top, .preferences, .status) { width: 100%; max-w
 .mask-paint{position:relative;width:fit-content;max-width:100%;line-height:0}.mask-paint img{display:block;max-width:100%;max-height:50vh!important}.mask-paint canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.58;touch-action:none;cursor:crosshair}
 
 .project-tools > :is(h3,p,ol,ul){margin-block:.2rem}.project-tools > video{justify-self:center}.project-tools > pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.film-settings { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr)); gap:12px; }
+.film-shots { padding-inline-start:1.7rem; }
+.film-shots li > button { max-width:100%; overflow-wrap:anywhere; }
+.film-shots li > label:has(input[type=checkbox]) { display:inline-flex; margin-inline-start:.75rem; }
+.project-tools .film-player { display:block; height:auto; background:#000; }
+.dubbing-panel fieldset { display:grid; min-width:0; border:0; padding:0; margin:0; gap:10px; }
+.dubbing-panel fieldset > button,.dubbing-panel .dub-fields > button { justify-self:start; align-self:end; }
+.dub-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr)); gap:10px; }
+.dub-fields label,.dub-fields input,.dub-fields select,.dubbing-panel audio { min-width:0; max-width:100%; }
+.dubbing-panel audio { width:100%; }
+.dub-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.dub-heading h3,.dub-cue p { margin:0; }
+.dub-lines { padding-inline-start:1.6rem; margin:0; }
+.dub-cue { padding:10px 0; border-top:1px solid var(--line); }
+.dub-cue p { white-space:pre-wrap; overflow-wrap:anywhere; margin-bottom:8px; }
 
 .prompt-chat, .prompt-chat label, .chat-history { display: grid; gap: 10px; }
 .prompt-chat label { gap: 5px; }

@@ -143,7 +143,19 @@ pub fn prepare_with_limit(
     }
     let n = j.assets.len();
     let images = j.assets.iter().filter(|a| a.kind == "image").count();
-    let max = limit.unwrap_or_else(|| table["maxImages"].as_u64().unwrap_or(1) as usize);
+    let ark = super::ark::limits(j)?;
+    if ark.is_some() {
+        let sound = j.settings.entry("generate_audio").or_insert(json!(true));
+        if !sound.is_boolean() {
+            return Err("生成音频开关无效。".into());
+        }
+    } else if j.protocol_id == "ark-video" {
+        j.settings.remove("generate_audio");
+    }
+    let max = ark.map_or_else(
+        || limit.unwrap_or_else(|| table["maxImages"].as_u64().unwrap_or(1) as usize),
+        |m| limit.unwrap_or(m.images).min(m.images),
+    );
     let valid = match mode.as_str() {
         "t2i" | "t2v" => n == 0,
         "i2i" => n == images && (1..=max).contains(&images),
@@ -152,8 +164,10 @@ pub fn prepare_with_limit(
         "reference" => {
             n > 0
                 && images <= max
-                && j.assets.iter().filter(|a| a.kind == "video").count() <= 3
-                && j.assets.iter().filter(|a| a.kind == "audio").count() <= 3
+                && j.assets.iter().filter(|a| a.kind == "video").count()
+                    <= ark.map_or(3, |m| m.videos)
+                && j.assets.iter().filter(|a| a.kind == "audio").count()
+                    <= ark.map_or(3, |m| m.audios)
         }
         _ => false,
     };
@@ -184,11 +198,16 @@ pub fn prepare_with_limit(
     }
     if j.protocol_id == "ark-video"
         && mode == "reference"
+        && !ark.is_some_and(|m| m.audio_only)
         && j.assets.iter().all(|a| a.kind == "audio")
     {
-        return Err("方舟音频参考需要同时添加图片或视频。".into());
+        return Err(
+            "当前方舟模型的音频参考需要同时添加图片或视频。2.5 系列支持纯音频参考。".into(),
+        );
     }
     let mut total = 0;
+    let mut encoded_bytes = 0u64;
+    let mut audio_seconds = 0.;
     for a in &j.assets {
         if remote(&a.path) {
             public_source(&a.path)?;
@@ -197,10 +216,15 @@ pub fn prepare_with_limit(
             }
             continue;
         }
-        let bytes = fs::metadata(store.input(&a.path)?)
-            .map_err(|e| e.to_string())?
-            .len();
-        let max_mb = if j.protocol_id.starts_with("wan-") {
+        let path = store.input(&a.path)?;
+        let bytes = fs::metadata(&path).map_err(|e| e.to_string())?.len();
+        let max_mb = if let Some(model) = ark {
+            encoded_bytes += bytes.div_ceil(3) * 4;
+            if encoded_bytes > super::ark::MAX_REQUEST_BYTES {
+                return Err("方舟请求体超过 64 MB，请改用 HTTPS 素材链接。".into());
+            }
+            model.local_limit_mb(&store.home, &path, &a.kind, bytes, &mut audio_seconds)?
+        } else if j.protocol_id.starts_with("wan-") {
             10
         } else if j.protocol_id == "openai-video" {
             30

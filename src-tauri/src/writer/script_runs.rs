@@ -72,6 +72,8 @@ impl ScriptRun {
             model: self.model.clone(),
             brief: self.brief.clone(),
             finals: Default::default(),
+            film: Default::default(),
+            dubbing: Default::default(),
             story,
         };
         store.save_script(&script)?;

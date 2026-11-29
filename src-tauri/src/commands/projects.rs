@@ -22,6 +22,15 @@ pub(crate) fn set_final(
 }
 
 #[tauri::command]
+pub(crate) fn set_film_settings(
+    s: Core,
+    script_id: String,
+    settings: crate::projects::film_settings::FilmSettings,
+) -> Result<screenplay::Script> {
+    s.store.set_film_settings(&script_id, settings)
+}
+
+#[tauri::command]
 pub(crate) fn edit_script(
     s: Core,
     id: String,

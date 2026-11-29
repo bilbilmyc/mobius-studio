@@ -123,7 +123,7 @@ export function officialModes(t: Template): string[] {
     ]
   )
 }
-export function relaySlots(mode: string, max: number, body?: string): Slot[] {
+export function relaySlots(mode: string, max: number, body?: string, limits?: {videos: number; audios: number}): Slot[] {
   if (mode === 't2i' || mode === 't2v') return []
   if (mode === 'first_frame' || mode === 'first_last') {
     const n = mode === 'first_last' ? 2 : 1
@@ -147,8 +147,8 @@ export function relaySlots(mode: string, max: number, body?: string): Slot[] {
     ]
   const possible: Slot[] = [
     { Kind: 'image', Label: '参考图片', Min: 0, Max: max },
-    { Kind: 'video', Label: '参考视频', Min: 0, Max: 3 },
-    { Kind: 'audio', Label: '参考音频', Min: 0, Max: 3 },
+    { Kind: 'video', Label: '参考视频', Min: 0, Max: limits?.videos ?? 3 },
+    { Kind: 'audio', Label: '参考音频', Min: 0, Max: limits?.audios ?? 3 },
   ]
   return possible.filter((s) => !body || body.includes('{{' + s.Kind + 's'))
 }
@@ -387,6 +387,7 @@ export interface Job {
   CreatedUtc: string
 }
 export interface JobView {
+  filmIntent?: { ratio: [number, number] | null; keepAudio: boolean }
   gif?: GifInfo | null
   candidateIds?: string[]
   sourceJob?: string
@@ -508,11 +509,29 @@ export interface ScriptRun {
   error: string
 }
 export interface Script extends Screenplay {
+  dubbing: { voices: Record<string,string>; shots: Record<string,ShotDubbing> }
+  film: FilmSettings
   finals: Record<string, Partial<Record<MediaKind, string>>>
   id: string
   created: number
   brief: string
   model: string
+}
+export type VoiceSource = 'original' | 'imported' | 'lines'
+export interface VoiceFile { file: string; name: string; frames: number }
+export interface VoiceTake { audio: VoiceFile; role: string; voice: string; model: string }
+export interface ShotDubbing {
+  source: VoiceSource
+  originalVolume: number
+  voiceVolume: number
+  imported: VoiceFile | null
+  roles: Record<string,string>
+  takes: Record<string,VoiceTake>
+}
+export interface FilmSettings {
+  ratio: string
+  fit: 'pad' | 'crop'
+  audio: Record<string, boolean>
 }
 export interface ShotLink { scriptId: string; sceneId: string; label: string }
 export interface ModelDraft {
@@ -632,7 +651,7 @@ export interface Bridge extends PromptAgentBridge {
   remove(id: string): Promise<void>
   models(input: EditProfile): Promise<string[]>
   discoverModels(input: ModelLookup): Promise<ModelCatalog>
-  pick(kind: Kind, multiple: boolean): Promise<Picked[]>
+  pick(kind: Kind | 'dubbing', multiple: boolean): Promise<Picked[]>
   drop(kind: Kind, paths: string[]): Promise<Picked[]>
   frame(id: string): Promise<Picked>
   start(input: Start): Promise<string>

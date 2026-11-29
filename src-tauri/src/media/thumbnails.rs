@@ -32,12 +32,7 @@ impl Store {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos();
-        let dir = self.home.join("缓存").join("缩略图-v1");
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let dir = dir.canonicalize().map_err(|e| e.to_string())?;
-        if !dir.starts_with(self.home.join("缓存")) {
-            return Err("缩略图目录无效。".into());
-        }
+        let dir = self.thumbnail_dir()?;
         let stamp = format!("{}-{stamp}", info.len());
         Ok(CacheFile {
             original,
@@ -45,14 +40,26 @@ impl Store {
             stamp,
         })
     }
+    fn thumbnail_dir(&self) -> Result<PathBuf> {
+        let dir = self.home.join("缓存").join("缩略图-v1");
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        self.cached_path(&dir)
+    }
+    pub(crate) fn reference_thumbnail(&self, original: &Path, digest: &str) -> Result<PathBuf> {
+        let file = self.thumbnail_dir()?.join(format!("ref-{digest}.webp"));
+        self.image_thumbnail(original, &file)
+    }
     pub fn thumbnail(&self, id: &str) -> Result<PathBuf> {
         let CacheFile {
             original,
             path: file,
             ..
         } = self.thumb_file(id, "image", "webp")?;
+        self.image_thumbnail(&original, &file)
+    }
+    fn image_thumbnail(&self, original: &Path, file: &Path) -> Result<PathBuf> {
         if !file.is_file() {
-            let image = read_image(&original)?;
+            let image = read_image(original)?;
             let image = if image.width().max(image.height()) > 384 {
                 image.thumbnail(384, 384)
             } else {
@@ -63,9 +70,9 @@ impl Store {
             image
                 .write_to(staged.as_file_mut(), ImageFormat::WebP)
                 .map_err(|e| e.to_string())?;
-            cache_once(staged, &file)?;
+            cache_once(staged, file)?;
         }
-        self.cached_path(&file)
+        self.cached_path(file)
     }
     fn cached_path(&self, file: &Path) -> Result<PathBuf> {
         let path = file.canonicalize().map_err(|e| e.to_string())?;
@@ -83,7 +90,7 @@ fn cache_once(staged: tempfile::NamedTempFile, path: &Path) -> Result<()> {
         Err(e) => Err(e.error.to_string()),
     }
 }
-fn allow(app: &AppHandle, path: &Path) -> Result<String> {
+pub(crate) fn allow(app: &AppHandle, path: &Path) -> Result<String> {
     app.asset_protocol_scope()
         .allow_file(path)
         .map_err(|e| e.to_string())?;

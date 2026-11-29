@@ -70,6 +70,12 @@ pub struct Job {
     pub created_utc: String,
 }
 impl Job {
+    pub fn input_assets(&self) -> impl Iterator<Item = &Asset> {
+        self.site_options
+            .iter()
+            .flat_map(|o| o.assets.iter())
+            .chain(self.assets.iter())
+    }
     pub fn time(&self) -> i64 {
         let s = self.created_utc.trim_matches('/');
         if let Some(s) = s.strip_prefix("Date(").and_then(|s| s.strip_suffix(')')) {

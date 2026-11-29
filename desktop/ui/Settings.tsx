@@ -4,12 +4,13 @@ import { WriterConnections, type WriterSelection } from './WriterConnections'
 import storageProviders from '../../src/StorageProviders.json'
 import { MediaToolSettings } from './MediaToolSettings'
 import { RuntimeSettings } from './RuntimeSettings'
+import { SpeechSettings } from './SpeechSettings'
 import { UpdateSettings, type AppUpdates } from './UpdateSettings'
 import { PerformanceSettings } from './PerformanceSettings'
 import { DeveloperSettings } from './RequestHistory'
 import { MediaConnections, type MediaConnectionProps } from './MediaConnections'
 
-const sections = { media: '图片与视频', writer: '剧本模型', storage: '对象存储', performance: '性能', files: '文件与工具', developer: '开发者模式', updates: '软件更新' }
+const sections = { media: '图片与视频', writer: '剧本模型', speech: '配音服务', storage: '对象存储', performance: '性能', files: '文件与工具', developer: '开发者模式', updates: '软件更新' }
 export type SettingsSection = keyof typeof sections
 
 interface Props extends MediaConnectionProps, WriterSelection {
@@ -34,6 +35,7 @@ export function Settings(props: Props) {
     <div className={section === 'media' || section === 'writer' ? 'preferences-content media-preferences' : 'preferences-content'} key={section}>
       <h2>{sections[section]}</h2>
       {section === 'updates' && <UpdateSettings updates={props.updates}/>}
+      {section === 'speech' && <SpeechSettings/>}
       {section === 'media' && <MediaConnections profiles={props.profiles} official={official} edit={props.edit} remove={props.remove} addModel={props.addModel} />}
       {section === 'writer' && integrations && <WriterConnections data={integrations} reload={props.reload} editActive={props.editActiveWriter}
         selectWriter={props.selectWriter} switchingWriter={props.switchingWriter} />}
@@ -48,7 +50,7 @@ export function Settings(props: Props) {
         <div className="preference-row"><div><h3>网站工作台</h3><p>复制创作台的当前提示词，并打开官网。</p></div>
           <button onClick={props.website}>网站工作台 ↗</button></div>
       </>}
-      {(section === 'media' || section === 'writer' || section === 'storage') && <p className="vault-note">{props.keyStorage}</p>}
+      {(section === 'media' || section === 'writer' || section === 'storage' || section === 'speech') && <p className="vault-note">{props.keyStorage}</p>}
     </div>
   </section>
 }

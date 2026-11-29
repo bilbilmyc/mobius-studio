@@ -1,3 +1,4 @@
+pub(crate) mod ark;
 pub(crate) mod batches;
 pub(crate) mod comparisons;
 pub(crate) mod creation;

@@ -1,10 +1,17 @@
 use crate::domain::Result;
 use serde::{de::DeserializeOwned, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::{Read, Write},
     path::Path,
 };
+pub(crate) fn content_hash(mut reader: impl Read) -> Result<String> {
+    let mut sha = Sha256::new();
+    std::io::copy(&mut reader, &mut sha).map_err(|e| e.to_string())?;
+    Ok(format!("{:x}", sha.finalize()))
+}
+
 pub(crate) fn read<T: DeserializeOwned>(p: &Path) -> Result<T> {
     let mut s = String::new();
     fs::File::open(p)

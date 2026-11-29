@@ -4,16 +4,15 @@ use crate::{
     generation::comparisons::Comparison,
     projects::screenplay::Script,
     projects::shot_drafts::StoredDraft,
-    storage::files::{read, save},
+    storage::files::{content_hash as hash, read, save},
     storage::store::Store,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs,
-    io::{Read, Write},
+    io::Write,
     path::{Path, PathBuf},
 };
 use tauri_plugin_dialog::DialogExt;
@@ -31,11 +30,6 @@ struct Project {
 }
 fn err(e: impl ToString) -> String {
     e.to_string()
-}
-fn hash(mut file: impl Read) -> Result<String> {
-    let mut sha = Sha256::new();
-    std::io::copy(&mut file, &mut sha).map_err(err)?;
-    Ok(format!("{:x}", sha.finalize()))
 }
 fn clean(value: &mut Value) {
     match value {
@@ -149,7 +143,7 @@ impl Files {
     }
 }
 pub(crate) fn export(s: &Store, script_id: &str, dest: &Path) -> Result<()> {
-    let script = s.script(script_id)?;
+    let mut script = s.script(script_id)?;
     let scenes: BTreeSet<_> = script.story.scenes.iter().map(|a| a.id.clone()).collect();
     let mut files = Files {
         scratch: tempfile::tempdir_in(&s.home).map_err(err)?,
@@ -166,6 +160,33 @@ pub(crate) fn export(s: &Store, script_id: &str, dest: &Path) -> Result<()> {
                 .is_some_and(|l| l.script_id == script_id && scenes.contains(&l.scene_id))
         })
         .collect();
+    for (scene, shot) in &mut script.dubbing.shots {
+        let mut include = |audio: &mut super::dubbing::VoiceFile| -> Result<bool> {
+            let path = audio.path(&s.home)?;
+            if !path.is_file() {
+                files
+                    .missing
+                    .push(format!("镜头 {scene} 的配音 {}", audio.name));
+                return Ok(false);
+            }
+            audio.file = files.add(&path)?;
+            Ok(true)
+        };
+        if let Some(audio) = &mut shot.imported {
+            if !include(audio)? {
+                shot.imported = None;
+            }
+        }
+        let mut absent = vec![];
+        for (id, take) in &mut shot.takes {
+            if !include(&mut take.audio)? {
+                absent.push(id.clone());
+            }
+        }
+        for id in absent {
+            shot.takes.remove(&id);
+        }
+    }
     for j in &mut jobs {
         if j.file_name.is_some() {
             match s.original(j) {
@@ -309,6 +330,7 @@ fn unpack(src: &Path, dir: &Path) -> Result<Project> {
         return Err("不支持此项目归档版本。".into());
     }
     p.script.story.validate()?;
+    p.script.film.validate()?;
     let scenes: BTreeSet<_> = p
         .script
         .story
@@ -318,6 +340,27 @@ fn unpack(src: &Path, dir: &Path) -> Result<Project> {
         .collect();
     if scenes.len() != p.script.story.scenes.len() || scenes.iter().any(|id| !valid_id(id)) {
         return Err("归档镜号无效。".into());
+    }
+    for (scene, shot) in &p.script.dubbing.shots {
+        if !scenes.contains(scene.as_str()) || shot.original_volume > 100 || shot.voice_volume > 100
+        {
+            return Err("项目中的分镜配音设置无效。".into());
+        }
+        for audio in shot
+            .imported
+            .iter()
+            .chain(shot.takes.values().map(|t| &t.audio))
+        {
+            audio.path(Path::new(""))?;
+        }
+    }
+    if p.script
+        .film
+        .audio
+        .keys()
+        .any(|id| !scenes.contains(id.as_str()))
+    {
+        return Err("成片声音设置引用了不存在的镜头。".into());
     }
     Ok(p)
 }
@@ -518,6 +561,15 @@ pub(crate) fn import(s: &Store, src: &Path, commit: bool) -> Result<Value> {
         .into();
         j.detail = "项目备份中的历史记录。".into();
         json_file(stage.path(), "tasks", &j.id, j)?;
+    }
+    for shot in p.script.dubbing.shots.values() {
+        for audio in shot
+            .imported
+            .iter()
+            .chain(shot.takes.values().map(|t| &t.audio))
+        {
+            copy_blob(&audio.file, tmp.path(), stage.path(), "参考素材")?;
+        }
     }
     for (scene, media) in &mut p.script.finals {
         if !scenes.contains(scene) {

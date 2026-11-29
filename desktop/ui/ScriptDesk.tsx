@@ -3,6 +3,7 @@ import { statusLabels, siteTemplate, writerName, type Comparison, type Integrati
 import { WriterSelector, type WriterSelection } from './WriterConnections'
 import { ExpandableText } from './Editor'
 import { FilmPreview, type NextFrame } from './FilmPreview'
+import { SceneDubbing } from './SceneDubbing'
 import { ProjectTransfer } from './ProjectTransfer'
 import { ShotBatch } from './ShotBatch'
 import { ScriptEditor } from './ScriptEditor'
@@ -42,9 +43,12 @@ export function ScriptDesk({ active, runs, viewedRun, viewRun, integrations, sel
   const [writerError, setWriterError] = useState('')
   const [editing, edit] = useState<Script | 'new' | null>(null)
   const [batch,setBatch] = useState(false), [film,setFilm]=useState(false)
+  const [voiceScene,setVoiceScene]=useState('')
   const savedRunId = viewedRun?.status === 'done' ? viewedRun.id : undefined
   const displayedId = savedRunId ?? selected
   const script = (!viewedRun || savedRunId) ? scripts.find(s => s.id === displayedId) : undefined
+  const voiced=script?.scenes.find(s=>s.id===voiceScene)
+  const applyScript=(updated:Script)=>setScripts(all=>all.map(s=>s.id===updated.id?updated:s))
   const busy = submitting || viewedRun?.status === 'writing'
   const canCollapse = !!script || !!viewedRun
   const viewedId = viewedRun?.id
@@ -177,7 +181,9 @@ export function ScriptDesk({ active, runs, viewedRun, viewRun, integrations, sel
             <button onClick={() => setFilm(true)}>整片预览与交付</button>
           </div>
         </header>
-        {film && <FilmPreview script={script} jobs={jobs} close={()=>setFilm(false)} frame={useFrame} locate={id=>{setFilm(false);requestAnimationFrame(()=>document.getElementById('scene-'+id)?.focus())}}/>}
+        {film && <FilmPreview key={script.id} script={script} jobs={jobs} close={()=>setFilm(false)} frame={useFrame}
+          saved={applyScript} openVoice={setVoiceScene}
+          locate={id=>{setFilm(false);requestAnimationFrame(()=>document.getElementById('scene-'+id)?.focus())}}/>}
         {batch && <ShotBatch key={script.id} script={script} close={()=>setBatch(false)} flush={beforeEdit}/>}
         {script.brief && <p className="story-brief">{script.brief}</p>}
         <ol className="shot-list">
@@ -196,6 +202,7 @@ export function ScriptDesk({ active, runs, viewedRun, viewRun, integrations, sel
                 <div className="shot-tools">
                   <details><summary>分镜提示词</summary><dl><dt>图片</dt><dd>{scene.imagePrompt}</dd><dt>视频</dt><dd>{scene.videoPrompt}</dd></dl></details>
                   <div className="shot-actions">
+                    <button onClick={()=>setVoiceScene(scene.id)}>生成配音</button>
                     <button onClick={() => usePrompt('image', scene.imagePrompt, link)}>用于生图</button>
                     <button onClick={() => usePrompt('video', scene.videoPrompt, link)}>用于视频</button>
                     {takes.flatMap(j => groupsByFirstJob.get(j.id) ?? []).map((g, i) =>
@@ -217,6 +224,7 @@ export function ScriptDesk({ active, runs, viewedRun, viewRun, integrations, sel
       </> : !viewedRun && <div className="script-empty"><h2>{runs.length || scripts.length ? '写下下一段故事构想' : '写下你的第一个分镜'}</h2><p>从故事构想开始，生成场景、动作、台词，以及每个镜头的图片和视频提示词。</p></div>}
       {savedRunId && !script && !error && <p role="status">正在打开已保存的剧本…</p>}
     </div>
+    {script && voiced && <SceneDubbing key={script.id+voiced.id} script={script} scene={voiced} saved={applyScript} close={()=>setVoiceScene('')}/>}
     {editing && <ScriptEditor initial={editing === 'new' ? undefined : editing} beforeSave={beforeEdit}
       close={() => edit(null)} saved={s => { remember(s); edited(s); edit(null) }} />}
   </section>

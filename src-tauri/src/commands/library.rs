@@ -55,6 +55,7 @@ pub(crate) async fn pick_files(
         "audio" => vec![
             "wav", "mp3", "m4a", "aac", "ogg", "flac", "opus", "aiff", "wma",
         ],
+        "dubbing" => vec!["wav", "mp3"],
         _ => return Err("无效素材类别".into()),
     };
     let picks = tauri::async_runtime::spawn_blocking(move || {
@@ -74,8 +75,11 @@ pub(crate) async fn pick_files(
     picks
         .into_iter()
         .map(|f| {
-            s.store
-                .register(&kind, f.into_path().map_err(|e| e.to_string())?, None)
+            s.store.register(
+                if kind == "dubbing" { "audio" } else { &kind },
+                f.into_path().map_err(|e| e.to_string())?,
+                None,
+            )
         })
         .collect()
 }

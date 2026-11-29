@@ -67,6 +67,7 @@ export function Assets({
   items,
   paired,
   allowLink,
+  linkOnly = false,
   jobs,
   performance,
   add,
@@ -77,6 +78,7 @@ export function Assets({
   items: Picked[]
   paired: boolean
   allowLink: boolean
+  linkOnly?: boolean
   jobs: JobView[]
   performance: PerformanceMode
   add: (more: Picked[], role?: string) => void
@@ -119,7 +121,7 @@ export function Assets({
     const full = !paired && group.length >= slot.Max
     return (
       <div className="asset-tools">
-        <button
+        {!linkOnly && <button
           disabled={full}
           aria-label={
             (role === 'first_frame'
@@ -138,7 +140,7 @@ export function Assets({
           }
         >
           选择文件
-        </button>
+        </button>}
         {slot.Kind === 'image' && available.length > 0 && (
           <button disabled={full} onClick={() => open('library', role)}>
             作品库选图

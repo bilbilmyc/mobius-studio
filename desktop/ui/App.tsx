@@ -51,6 +51,7 @@ import { OutputSpecs, type MediaMetadata } from './MediaDelivery'
 import { gifTiming } from './gifInfo'
 import { requestedAudio } from './outputSpecs'
 import { ParameterField } from './ProtocolSettings'
+import arkModels from '../../src/ArkVideoModels.json'
 import { ConnectionEditor } from './ConnectionEditor'
 import { draftSubmission } from './draftSubmission'
 import { ModelFeatures, useFeatures } from './ModelFeatures'
@@ -290,6 +291,9 @@ function App() {
   }, [previewFrame?.token])
   const frameUrl = previewFrame && framePreview?.token === previewFrame.token ? framePreview.url : ''
   const siteChoices = officialModes(currentTemplate)
+  const arkName = (selectedModel ?? '').toLowerCase().replace(/[._]/g, '-') + '-'
+  const knownArk = proto === 'ark-video' ? arkModels.find(m => arkName.includes(m.match + '-')) : undefined
+  const ark = knownArk ?? (proto === 'ark-video' ? arkModels.find(m => m.id === draft.config.ark_family) : undefined)
   const intent = native
     ? siteChoices.includes(mode)
       ? mode
@@ -307,8 +311,9 @@ function App() {
       )
     : relaySlots(
         mode,
-        features?.maxImages ?? preset.maxImages ?? 1,
+        ark ? Math.min(ark.images, features?.maxImages ?? ark.images) : features?.maxImages ?? preset.maxImages ?? 1,
         profile?.Relay?.workflows?.[mode]?.body,
+        ark,
       )
   const mappedBody =
     profile?.Relay?.workflows?.[mode]?.body ?? profile?.Relay?.body
@@ -381,6 +386,10 @@ function App() {
     return typeof value !== 'number' || !Number.isInteger(value) || value < field.min || value > field.max
   })
   const mismatches=[
+    proto === 'ark-video' && mode === 'reference' && assets.length > 0 && !ark?.audioOnly && assets.every(a => a.kind === 'audio')
+      ? '此方舟模型需要同时添加图片或视频；使用 2.5 接入点时请选择对应模型版本。' : '',
+    ark && mode === 'reference' && fileSlots.some(slot => assets.filter(a => a.kind === slot.Kind).length > slot.Max)
+      ? '参考素材数量超过所选方舟模型的上限。' : '',
     features?.sizes.length&&!features.sizes.includes(draft.size)?'尺寸 '+draft.size+' 不适用于此模型。':'',
     features?.maxImages!=null&&assets.filter(a=>a.kind==='image').length>features.maxImages?'参考图超过此模型上限，请移除多余图片。':'',
     features?.firstLast===false&&mode==='first_last'?'此模型不支持首尾帧，请调整创作方式。':'',
@@ -429,6 +438,10 @@ function App() {
     const k = hit?.closest<HTMLElement>('[data-slot]')?.dataset.slot
     const role = hit?.closest<HTMLElement>('[data-role]')?.dataset.role
     const slot = fileSlots.find((s) => s.Kind === k)
+    if (ark && k === 'video') {
+      say('方舟参考视频请使用公网 HTTPS 链接。')
+      return
+    }
     if (slot)
       void attempt(async () =>
         attach(slot, await window.studio.drop(slot.Kind, paths), role),
@@ -1229,6 +1242,13 @@ function App() {
                           </select>
                         </label>
                       )}
+                      {proto === 'ark-video' && !knownArk && <label>方舟模型版本<select value={String(draft.config.ark_family ?? '')}
+                        onChange={e => updateConfig({ ark_family:e.target.value })}>
+                        <option value="">服务默认</option>{arkModels.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      </select></label>}
+                      {ark && <label className="check-line"><input type="checkbox" checked={draft.config.generate_audio !== false}
+                        onChange={e => updateConfig({ generate_audio:e.target.checked })} />生成同步音频</label>}
+                      {ark && mode === 'reference' && <small>音频可选 WAV 或 MP3，每段 2–{ark.audioSeconds} 秒，合计最多 {ark.audioSeconds} 秒。参考视频请使用公网 HTTPS 链接。</small>}
                       {proto === 'openai-image' && (
                         <label>
                           图片质量
@@ -1344,6 +1364,7 @@ function App() {
                     items={assets}
                     paired={paired}
                     allowLink={proto !== 'openai-video' && proto !== 'comfy-image'}
+                    linkOnly={!!ark && slot.Kind === 'video'}
                     jobs={data?.jobs ?? []}
                     performance={integrations?.performance ?? 'auto'}
                     add={(v, role) => attach(slot, v, role)}

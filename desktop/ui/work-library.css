@@ -46,6 +46,10 @@
 .version-diff caption { text-align: start; font-weight: 600; margin-bottom: 8px; }
 .version-diff th, .version-diff td { padding: 6px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; overflow-wrap: anywhere; white-space: pre-wrap; }
 .version-diff th:first-child { width: 20%; }
+.inputs-diff small { display:block; color:var(--dim); font-weight:normal; }
+.comparison-input { display:grid; gap:4px; }
+.comparison-input img { width:min(100%,104px); height:68px; object-fit:contain; border:1px solid var(--line);
+  background:repeating-conic-gradient(#666 0% 25%,#444 0% 50%) 0 0 / 12px 12px; }
 .library-filters {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(98px, auto) minmax(100px, auto);

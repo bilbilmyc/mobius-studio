@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import { creationMock, exerciseCreation, exerciseGifOutput } from './creation-matrix.mjs'
 import { exerciseGifWorkspace } from './gif-workspace.mjs'
+import { exerciseFilmDelivery } from './film-delivery-comparison.mjs'
+import { exerciseDubbing } from './scene-dubbing.mjs'
 import { workspaceMock, exerciseWorkspace } from './workspace-flows.mjs'
 import { comfyFixture, exerciseComfy, seedGallery, exerciseGallery } from './studio-24.mjs'
 import { exerciseLibraryLayout } from './library-layout.mjs'
@@ -219,6 +221,16 @@ async function checkBackdrop(moving) {
 async function run() {
   for (const dir of ['tasks', '作品'])
     await mkdir(path.join(data, dir), { recursive: true })
+  if (process.argv.includes('--dubbing-only')) {
+    await exerciseDubbing({data, temp, open:async()=>{ await start(); return page }, restart:restartNormally, done})
+    assert.deepEqual(errors, [])
+    return
+  }
+  if (process.argv.includes('--film-delivery-only')) {
+    await exerciseFilmDelivery({data, open:async()=>{ await start(); return page }, restart:restartNormally})
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.argv.includes('--gif-only')) {
     relay = await listen(creationMock({ png }).handle)
     await start()
@@ -1063,6 +1075,8 @@ async function run() {
   await checkRoadmap()
   await checkAgent()
   await checkTemplates()
+  await exerciseFilmDelivery({data, open:restartNormally, restart:restartNormally})
+  await exerciseDubbing({data, temp, open:restartNormally, restart:restartNormally, done})
   assert.deepEqual(errors, [])
 }
 try {

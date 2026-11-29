@@ -471,7 +471,10 @@ export async function exerciseRoadmap({ page, data, temp, png, video, templates,
           jobId: id,
         })
     }
-    await assert.rejects(() => call('deliver_film', { scriptId: script.id, combine: false }), /第 3 镜/)
+    const partial = await call('deliver_film', { scriptId: script.id, combine: false })
+    assert.match(await readFile(path.join(partial, '缺片清单.tsv'), 'utf8'), /003\t[^\n]*缺少视频定稿/)
+    assert.deepEqual(await readFile(path.join(partial, '001-视频.mp4')), video)
+    await assert.rejects(() => call('deliver_film', { scriptId: script.id, combine: true }), /第 3 镜/)
     await call('set_final', {
       scriptId: script.id,
       sceneId: shot(2).sceneId,

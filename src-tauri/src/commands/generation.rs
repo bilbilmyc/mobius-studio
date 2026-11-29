@@ -19,6 +19,9 @@ fn view(app: &AppHandle, s: &Studio, j: &Job, labels: &mut ShotLabels) -> Value 
         let _ = app.asset_protocol_scope().allow_file(p);
     }
     let mut view = j.view(file.as_ref().and_then(|p| p.to_str()));
+    if kind(&j.protocol_id) == "video" {
+        view["filmIntent"] = json!(crate::projects::film_settings::VideoIntent::from(j));
+    }
     view["gif"] = json!(j.gif.clone().or_else(|| s.store.read_job_gif(j)));
     view["estimatedCny"] = json!(batches::estimate(j));
     if s.group_file(&j.id).is_file() {
@@ -117,12 +120,7 @@ pub(crate) fn resume_job(s: Core, id: String) -> Result<()> {
 pub(crate) fn reuse_job(app: AppHandle, s: Core, id: String) -> Result<Value> {
     let j = s.store.job(&id)?;
     let mut picks = vec![];
-    for a in j
-        .site_options
-        .iter()
-        .flat_map(|o| o.assets.iter())
-        .chain(j.assets.iter())
-    {
+    for a in j.input_assets() {
         picks.push(if creation::remote(&a.path) {
             s.store.register_link(&a.kind, &a.path)?
         } else {

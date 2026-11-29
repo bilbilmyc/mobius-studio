@@ -3,6 +3,7 @@ import { convertFileSrc } from '@tauri-apps/api/core'
 import { modeLabels, siteTemplate, type JobView, type Value } from '../shared'
 import { Modal } from './Editor'
 import { gifSpecs, isGif } from './gifInfo'
+import { ComparisonInputs } from './ComparisonInputs'
 
 const fieldLabels: Record<string, string> = {
   mode: '创作方式', output_format: '输出格式', frame_count: '帧数', frame_duration_ms: '每帧时长（毫秒）',
@@ -77,7 +78,8 @@ export function WorkComparison({ pair, close }: { pair: [JobView, JobView]; clos
       </div>
       {moving && <button type="button" disabled={!bothReady} onClick={replay}>同时从头播放</button>}
       {error && <p role="alert">{error}</p>}
-      {differences.length ? <table className="version-diff">
+      <ComparisonInputs pair={pair} />
+      {differences.length ? <table className="version-diff parameter-diff">
         <caption>提示词与参数差异</caption>
         <thead><tr><th scope="col">项目</th><th scope="col">版本 A</th><th scope="col">版本 B</th></tr></thead>
         <tbody>{differences.map(key => <tr key={key}><th scope="row">{key}</th>

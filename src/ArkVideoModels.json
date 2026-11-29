@@ -1,0 +1,5 @@
+[
+  {"id":"2.5-flash","name":"Seedance 2.5 Flash","match":"seedance-2-5-flash","images":10,"videos":5,"audios":5,"audioSeconds":30,"audioOnly":true},
+  {"id":"2.5","name":"Seedance 2.5","match":"seedance-2-5","images":30,"videos":10,"audios":10,"audioSeconds":30,"audioOnly":true},
+  {"id":"2.0","name":"Seedance 2.0 系列","match":"seedance-2-0","images":9,"videos":3,"audios":3,"audioSeconds":15,"audioOnly":false}
+]

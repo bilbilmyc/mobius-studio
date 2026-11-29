@@ -9,6 +9,50 @@ use crate::{
 };
 use serde_json::json;
 use std::{fs, sync::Arc};
+
+#[test]
+fn partial_delivery_keeps_dialogue_and_never_copies_missing_or_foreign_finals() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, script_id, _, _) = source(dir.path());
+    let mut script = store.script(&script_id).unwrap();
+    let first = script.story.scenes[0].id.clone();
+    let second = script.story.scenes[1].id.clone();
+    let first_image = script.finals[&first]["image"].clone();
+    script
+        .finals
+        .entry(second.clone())
+        .or_default()
+        .insert("image".into(), first_image);
+    script
+        .finals
+        .entry(first.clone())
+        .or_default()
+        .insert("video".into(), id());
+    store.save_script(&script).unwrap();
+    let deliver = |combine| crate::media::film::deliver(&store, &script_id, combine);
+    let out = std::path::PathBuf::from(deliver(false).unwrap());
+    assert!(out.join("001-图片.png").is_file());
+    assert!(!out.join("002-图片.png").exists());
+    assert!(!out.join("整片.mp4").exists());
+    let missing = fs::read_to_string(out.join("缺片清单.tsv")).unwrap();
+    assert!(missing.contains("001\t港口\t视频\t定稿记录无法读取"));
+    assert!(missing.contains("002\t灯室\t图片\t定稿关联无效"));
+    assert!(missing.contains("002\t灯室\t视频\t缺少视频定稿"));
+    assert_eq!(
+        fs::read_to_string(out.join("镜头与台词.tsv"))
+            .unwrap()
+            .lines()
+            .count(),
+        3
+    );
+    assert!(deliver(true).is_err());
+    fs::remove_file(store.home.join("作品/image.png")).unwrap();
+    let second_out = std::path::PathBuf::from(deliver(false).unwrap());
+    assert!(fs::read_to_string(second_out.join("缺片清单.tsv"))
+        .unwrap()
+        .contains("001\t港口\t图片\t定稿原件缺失"));
+}
+
 fn source(home: &std::path::Path) -> (Store, String, String, String) {
     let s = Store::new(home.into()).unwrap();
     let scene = |n: &str| json!({"heading":n,"action":"灯亮了","dialogue":"出发","imagePrompt":"灯塔","videoPrompt":"推近"});
@@ -77,6 +121,40 @@ fn source(home: &std::path::Path) -> (Store, String, String, String) {
     )
     .unwrap();
     (s, script.id, j.id, p.id)
+}
+
+#[test]
+fn film_choices_follow_scenes_through_project_transfer_and_shot_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let restored_dir = tempfile::tempdir().unwrap();
+    let (store, id, _, _) = source(dir.path());
+    let script = store.script(&id).unwrap();
+    let scene = script.story.scenes[0].id.clone();
+    let mut settings = script.film.clone();
+    settings.ratio = "3:4".into();
+    settings.audio.insert(scene.clone(), false);
+    store.set_film_settings(&id, settings).unwrap();
+    let package = dir.path().join("film.mobius");
+    project_archive::export(&store, &id, &package).unwrap();
+    let restored = Store::new(restored_dir.path().into()).unwrap();
+    project_archive::import(&restored, &package, true).unwrap();
+    let mut project = restored.scripts().unwrap().pop().unwrap();
+    assert_eq!(project.film.ratio, "3:4");
+    assert_eq!(project.film.audio.get(&scene), Some(&false));
+    project.story.scenes.reverse();
+    let mut edited = restored.edit_script(&project.id, project.story).unwrap();
+    assert_eq!(edited.story.scenes[1].id, scene);
+    assert_eq!(edited.film.audio.get(&scene), Some(&false));
+    edited.story.scenes.pop();
+    assert!(restored
+        .edit_script(&project.id, edited.story)
+        .unwrap()
+        .film
+        .audio
+        .is_empty());
+    assert!(restored
+        .set_film_settings(&project.id, edited.film)
+        .is_err());
 }
 #[test]
 fn project_restores_assets_connections_provenance_and_never_restarts_paid_work() {

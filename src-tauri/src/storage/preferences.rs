@@ -36,6 +36,7 @@ pub enum StorageProvider {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Preferences {
+    pub speech: super::speech::SpeechConnection,
     pub developer_mode: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skipped_update_version: Option<String>,

@@ -32,6 +32,10 @@ pub struct Screenplay {
 #[serde(rename_all = "camelCase")]
 pub struct Script {
     #[serde(default)]
+    pub(crate) dubbing: super::dubbing::Dubbing,
+    #[serde(default)]
+    pub(crate) film: super::film_settings::FilmSettings,
+    #[serde(default)]
     pub(crate) finals: BTreeMap<String, BTreeMap<String, String>>,
     pub id: String,
     pub created: i64,
@@ -82,6 +86,8 @@ impl Store {
             model: "手工分镜".into(),
             brief: String::new(),
             finals: Default::default(),
+            film: Default::default(),
+            dubbing: Default::default(),
             story,
         };
         self.save_script(&script)?;
@@ -155,6 +161,26 @@ impl Store {
         Ok(script)
     }
 
+    pub(crate) fn set_film_settings(
+        &self,
+        id: &str,
+        settings: super::film_settings::FilmSettings,
+    ) -> Result<Script> {
+        settings.validate()?;
+        let _guard = self.gate.lock().unwrap();
+        let mut script = self.script(id)?;
+        if settings
+            .audio
+            .keys()
+            .any(|scene| !script.story.scenes.iter().any(|s| &s.id == scene))
+        {
+            return Err("镜头已变更，请重新打开整片预览。".into());
+        }
+        script.film = settings;
+        self.save_script(&script)?;
+        Ok(script)
+    }
+
     pub fn scripts(&self) -> Result<Vec<Script>> {
         let dir = self.home.join("剧本");
         let entries = match fs::read_dir(&dir) {
@@ -210,7 +236,16 @@ impl Store {
             }
         }
         script.finals.retain(|key, _| ids.contains(key));
+        script.film.audio.retain(|key, _| ids.contains(key));
+        for scene in &story.scenes {
+            if let Some(shot) = script.dubbing.shots.get_mut(&scene.id) {
+                if let Some(old) = script.story.scenes.iter().find(|s| s.id == scene.id) {
+                    shot.carry_roles(&old.dialogue, &scene.dialogue);
+                }
+            }
+        }
         script.story = story;
+        script.reconcile_dubs();
         self.save_script(&script)?;
         Ok(script)
     }

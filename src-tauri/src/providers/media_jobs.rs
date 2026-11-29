@@ -240,6 +240,7 @@ pub async fn submit(
             )
         }
         "ark-video" => {
+            let known = crate::generation::ark::limits(j)?.is_some();
             let mut content = vec![json!({"type":"text","text":j.prompt})];
             for (i, a) in inputs.iter().enumerate() {
                 let typ = format!("{}_url", a.kind);
@@ -250,21 +251,40 @@ pub async fn submit(
                 } else {
                     "last_frame".into()
                 };
-                content.push(json!({"type":typ,typ.as_str():{"url":a.url().await?},"role":role}));
+                let mut url = a.url().await?;
+                let mp3_prefix = "data:audio/mpeg;";
+                if known && a.kind == "audio" && url.starts_with(mp3_prefix) {
+                    url.replace_range(..mp3_prefix.len(), "data:audio/mp3;");
+                }
+                content.push(json!({"type":typ,typ.as_str():{"url":url},"role":role}));
             }
             let ratio = if matches!(mode, "first_frame" | "first_last") {
                 "adaptive"
             } else {
                 &j.size
             };
-            (
-                "contents/generations/tasks",
-                json!({"model":j.model,"content":content,"ratio":ratio,"duration":j.seconds,"resolution":res}),
-            )
+            let mut body = json!({"model":j.model,"content":content,"ratio":ratio,"duration":j.seconds,"resolution":res});
+            if let Some(sound) = j.settings.get("generate_audio").and_then(Value::as_bool) {
+                body["generate_audio"] = json!(sound);
+            }
+            ("contents/generations/tasks", body)
         }
         _ => return Err(Fault::known("未知生成协议")),
     };
-    let mut r = auth(post(path)?, "bearer", key).json(&body);
+    let request = auth(post(path)?, "bearer", key);
+    let mut r = if proto == "ark-video" && crate::generation::ark::limits(j)?.is_some() {
+        let bytes = serde_json::to_vec(&body).map_err(Fault::known)?;
+        if bytes.len() as u64 > crate::generation::ark::MAX_REQUEST_BYTES {
+            return Err(Fault::known(
+                "方舟请求体超过 64 MB，请改用 HTTPS 素材链接。",
+            ));
+        }
+        request
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(bytes)
+    } else {
+        request.json(&body)
+    };
     if proto.starts_with("wan-") {
         r = r.header("X-DashScope-Async", "enable")
     }
