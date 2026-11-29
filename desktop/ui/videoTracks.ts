@@ -100,7 +100,7 @@ export async function measureVideo(id: string) {
     const track = await input.getPrimaryVideoTrack()
     if (!track) throw Error('文件没有画面轨道。')
     const [seconds, width, height] = await Promise.all([
-      input.computeDuration(), track.getDisplayWidth(), track.getDisplayHeight(),
+      track.computeDuration(), track.getDisplayWidth(), track.getDisplayHeight(),
     ])
     if (!Number.isFinite(seconds) || seconds <= 0 || !(width > 0 && height > 0)) throw Error('无法读取视频规格。')
     return { seconds, width, height }

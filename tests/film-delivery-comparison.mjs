@@ -24,8 +24,9 @@ async function fixture(data) {
   }
   const file = 'film-test-tone.mp4'
   const frame = 'color=c=red:s=160x90:r=30:d=1,drawbox=x=0:y=0:w=30:h=ih:color=blue:t=fill,drawbox=x=130:y=0:w=30:h=ih:color=green:t=fill'
+  // A trailing audio packet must not lengthen the picture timeline on any encoder version.
   ffmpeg('-f', 'lavfi', '-i', frame, '-f', 'lavfi', '-i',
-    'sine=frequency=440:sample_rate=48000:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', path.join(directory, file))
+    'sine=frequency=440:sample_rate=48000:duration=1.04', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path.join(directory, file))
   const save = (folder, key, value) => writeFile(path.join(data, folder, key + '.json'), JSON.stringify(value))
   const common = {ProfileName:'测试', Status:'done', CreatedUtc:new Date().toISOString()}
   for (const [i, sceneId] of scenes.entries()) {
@@ -120,7 +121,9 @@ export async function exerciseFilmDelivery({data, open, restart}) {
   await call(page,'set_final',{scriptId:f.story,sceneId:f.scenes[1],kind:'video',jobId:f.videos[1]})
   page = await restart()
   film = await openFilm(page)
-  await film.getByText('总时长 2.00 秒',{exact:true}).waitFor()
+  const timeline = film.getByText(/^总时长 /)
+  await timeline.waitFor()
+  assert.equal(await timeline.innerText(), '总时长 2.00 秒')
   const player = film.locator('video')
   assert.ok(await player.evaluate(v=>v.muted))
   assert.equal(await player.evaluate(v=>getComputedStyle(v).objectFit),'contain')
@@ -131,9 +134,10 @@ export async function exerciseFilmDelivery({data, open, restart}) {
 
   await film.getByLabel('成片画幅').selectOption('1:1')
   await film.getByLabel('画面适配').selectOption('crop')
-  const keepSecond = film.getByRole('checkbox',{name:'第 2 镜保留原声'})
+  const keepSecond = film.getByRole('checkbox',{name:'第 2 镜保留原声',disabled:false})
   await keepSecond.focus()
   await keepSecond.press('Space')
+  await film.getByRole('checkbox',{name:'第 2 镜保留原声',checked:true}).waitFor()
   await film.getByRole('button',{name:/验收镜头2/}).click()
   await page.waitForFunction(()=>document.querySelector('.film-player')?.muted===false)
   rect = await player.boundingBox()
